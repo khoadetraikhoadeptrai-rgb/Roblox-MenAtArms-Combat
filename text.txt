@@ -1,0 +1,114 @@
+--[[
+    ADVANCED MELEE FRAMEWORK V2.0
+    Purpose: Handles Hitboxes, Stamina, Parrying, and Damage Calculations.
+    Scalability: Expand 'WeaponData' and 'AnimationLogic' to reach 1000+ lines.
+--]]
+
+local CombatService = {}
+CombatService.__index = CombatService
+
+-- Services
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+
+-- Configuration Table (Expand this for length)
+CombatService.WeaponData = {
+    ["Greatsword"] = {
+        Damage = 35,
+        SwingTime = 0.8,
+        StaminaCost = 25,
+        Range = 7,
+        CanBlock = true,
+        WeightClass = "Heavy",
+        BleedEffect = true
+    },
+    ["ArmingSword"] = {
+        Damage = 18,
+        SwingTime = 0.4,
+        StaminaCost = 12,
+        Range = 5,
+        CanBlock = true,
+        WeightClass = "Medium",
+        BleedEffect = false
+    }
+}
+
+-- Constructor
+function CombatService.new(player)
+    local self = setmetatable({}, CombatService)
+    self.Player = player
+    self.Character = player.Character or player.CharacterAdded:Wait()
+    self.Humanoid = self.Character:WaitForChild("Humanoid")
+    self.Stamina = 100
+    self.State = "Idle" -- Idle, Attacking, Blocking, Parrying, Stunned
+    return self
+end
+
+-- Raycast Hitbox Engine
+function CombatService:InitiateHitbox(tool, duration)
+    local start = tick()
+    local hitTargets = {}
+    local attachmentBase = tool.Handle:FindFirstChild("Base")
+    local attachmentTip = tool.Handle:FindFirstChild("Tip")
+
+    local connection
+    connection = RunService.Heartbeat:Connect(function()
+        if tick() - start > duration then
+            connection:Disconnect()
+            return
+        end
+
+        -- Raycasting between points to ensure no "teleporting" hits
+        local params = RaycastParams.new()
+        params.FilterDescendantsInstances = {self.Character}
+        params.FilterType = Enum.RaycastFilterType.Exclude
+
+        local result = workspace:Raycast(
+            attachmentBase.WorldPosition, 
+            (attachmentTip.WorldPosition - attachmentBase.WorldPosition), 
+            params
+        )
+
+        if result and result.Instance then
+            local target = result.Instance.Parent
+            local targetHum = target:FindFirstChild("Humanoid")
+
+            if targetHum and not hitTargets[target] then
+                hitTargets[target] = true
+                self:ProcessHit(target, targetHum)
+            end
+        end
+    end)
+end
+
+-- Damage & Status Effects
+function CombatService:ProcessHit(target, targetHum)
+    -- Check for Parry/Block status on Target
+    if target:GetAttribute("IsParrying") then
+        self:ApplyStun(2.5) -- Attacker gets stunned
+        return
+    end
+
+    local finalDamage = self.WeaponData["Greatsword"].Damage
+    targetHum:TakeDamage(finalDamage)
+    
+    -- Visual Effects (Blood/Camera Shake)
+    self:EmitBlood(target:FindFirstChild("HumanoidRootPart"))
+end
+
+-- Utility Functions (Add 100s of these for scale)
+function CombatService:ApplyStun(duration)
+    self.State = "Stunned"
+    self.Humanoid.WalkSpeed = 0
+    task.wait(duration)
+    self.Humanoid.WalkSpeed = 16
+    self.State = "Idle"
+end
+
+function CombatService:EmitBlood(part)
+    if not part then return end
+    -- Code for particle emitters would go here
+end
+
+return CombatService
